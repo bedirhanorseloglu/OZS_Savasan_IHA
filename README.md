@@ -238,8 +238,7 @@ Aynı 60 saniyelik (25 Hz · 1.500 adım) test koşulunda üç farklı senaryoyu
 | **Senaryo C (Önerilen)** | **Kaçan Av (Evader AI)** | **EKF + Augmented PN (N=3.2) + Log PID** | **18.20 sn** | **41.8 sn** | **%69.7** | **%100** | **0** | **10.69°** |
 
 > [!NOTE]
-> **Neden toplam süre oranı %100 değil de %69.7?**
-> Test, rakip İHA **80 metre öndeyken** başlıyor. İlk **~14.2 saniye** aradaki mesafeyi kapatıp hedefi kamerada `%5` boyut sınırına getirmekle geçiyor; sonraki **4.0 saniye** ilk kilit sayacının dolma süresi (`14.2 + 4.0 = 18.20 sn`). Yani ilk 18.2 saniye fiziksel yaklaşma ve dolum fazı. Kilit oturduktan sonra kalan **41.8 saniyenin tamamında (%100'ünde)** tek bir kopma bile olmadan hedef tutuluyor. Aynı kaçışa karşı klasik takip (Senaryo B) ise 7 kez kilidi düşürüp %24.4'te kalıyor.
+> Benchmark testi rakip İHA **80 metre öndeyken** başlıyor (`live_simulation.py` canlı demosunda ise arama fazını da görebilmek için 108.7 m'den başlıyor). İlk **~14.2 saniye** mesafeyi kapatıp hedefi `%5` boyut eşiğine getirmekle, sonraki **4.0 saniye** ise ilk kilit sayacını doldurmakla geçiyor (`18.20 sn`). Kilit oturduktan sonra kalan **41.8 saniyenin tamamında (%100'ünde)** tek bir kopma olmadan hedef tutuluyor; aynı kaçışa karşı klasik takip (Senaryo B) ise 7 kez kilidi düşürüp %24.4'te kalıyor.
 
 <table width="100%">
   <tr>
