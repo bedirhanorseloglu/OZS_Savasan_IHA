@@ -3,7 +3,7 @@
 Savaşan İHA - Ana Giriş Noktası (Main Orchestrator)
 
 ===============================================================================
-🧑‍🏫 YENİ BAŞLAYANLAR İÇİN REHBER: BU SİSTEM NASIL BİR ORKESTRA GİBİ ÇALIŞIR?
+🧑‍🏫 BU SİSTEM NASIL BİR ORKESTRA GİBİ ÇALIŞIR?
 ===============================================================================
 Bu dosya projenin kalbidir. Tıpkı bir orkestra şefi gibi tüm alt modülleri
 bir araya getirir ve saniyede yaklaşık 20-30 kez dönen bir ana döngüde (Main Loop)
@@ -13,7 +13,7 @@ DÖNGÜNÜN 1 SALİSELİK HİKAYESİ:
 1. Göz Görür (Camera): Ön kameradan yeni bir fotoğraf karesi (frame) çekilir.
 2. Beyin Tanır (YOLO Detector): "Bu karede hedef İHA var mı?" diye taranır.
 3. Fizik Filtresi (Kalman Tracker): Hedefin hızı ve yönü tahmin edilerek titreşimler silinir.
-4. Kural Denetimi (Lock Evaluator): "Şartnamedeki 5 kilitlenme kuralı sağlanıyor mu?" bakılır.
+4. Kural Denetimi (Lock Evaluator): "Beş geometrik kilitlenme kuralı sağlanıyor mu?" bakılır.
 5. Durum Makinesi (Mission FSM): Uçak şu an ne yapmalı? (Arama mı, Takip mi, Kilitlenme mi?)
 6. Motorlara Emir (Visual Servo & Distance Controller): Uçağın otopilotuna "5 derece sağa dön,
    2 m/s tırman, gazı %10 artır" gibi fiziksel hareket komutları iletilir.
@@ -53,7 +53,6 @@ from mission.prey_pilot import PreyPilot
 from mission.smart_prey import SmartPreyPilot
 from iol.camera import Camera
 from iol.hud import HUD
-from iol.server_comms import ServerComms
 
 
 class HunterSystem:
@@ -248,7 +247,6 @@ class HunterSystem:
             frame_height=cfg.camera.frame_height,
             target_area=target_area,
         )
-        self.server = ServerComms()
         self._init_capture(cfg)
         self.log.info("SYSTEM", "IO modules initialized")
 
@@ -421,7 +419,7 @@ class HunterSystem:
                 track_active = track_result.state in (TrackState.CONFIRMED, TrackState.COASTING)
                 effective_bbox = self._select_effective_bbox(track_result, best_det)
 
-                # --- 5. Şartnamedeki 5 Kilitlenme Kriterini Denetle (Rule Engine) ---
+                # --- 5. Beş Geometrik Kilitlenme Kriterini Denetle (Rule Engine) ---
                 lock_status = self.lock_eval.evaluate(
                     effective_bbox if effective_bbox is not None else None,
                     now,
@@ -468,14 +466,11 @@ class HunterSystem:
                 elif track_result.state == TrackState.CONFIRMED:
                     self.reacq.reset()
 
-                # --- 9. Sunucu haberleşmesi ---
-                self._send_telemetry(now, lock_status, effective_bbox)
+                # --- 9. Kilitlenme kaydı ---
                 if lock_status.just_locked:
-                    self.server.send_lock_packet(
-                        target_id="UAV_001",
-                        lock_rect=lock_status.lock_rect or (0, 0, 0, 0),
-                        lock_duration=lock_status.lock_duration,
-                        now=now,
+                    self.log.info(
+                        "SYSTEM",
+                        f"KILITLENME TAMAMLANDI: sure={lock_status.lock_duration:.2f}s rect={lock_status.lock_rect}",
                     )
                     self._lock_sent = True
                 elif not lock_status.is_locked:
@@ -497,7 +492,7 @@ class HunterSystem:
                         track_bbox=display_bbox,
                         raw_bbox=raw_bbox_display,
                         track_confidence=track_result.confidence,
-                        server_time=self.server.server_time,
+                        server_time=now,
                         fps=self._fps,
                         mission_elapsed=mission_elapsed,
                         mission_failed=mission_failed,
@@ -606,6 +601,7 @@ class HunterSystem:
             bbox = effective_bbox if effective_bbox is not None else track_result.bbox
             w = max(bbox[2] - bbox[0], 1.0) if bbox is not None else 0.0
 
+            hunter_hdg = self.hunter.get_telemetry().get("heading") if self.hunter else None
             cmd = self.servo.compute(
                 target_cx=target_cx,
                 target_cy=target_cy,
@@ -614,6 +610,7 @@ class HunterSystem:
                 bbox_width=w,
                 desired_width_ratio=self.cfg.control.desired_width_ratio,
                 now=now,
+                hunter_yaw_deg=float(hunter_hdg) if hunter_hdg is not None else None,
             )
             
             fwd = self.dist_ctrl.compute(
@@ -659,6 +656,7 @@ class HunterSystem:
             scale_mult = 1.0 + getattr(self.lock_eval, "_bbox_scale_factor", 0.0)
             w = w_raw * scale_mult
 
+            hunter_hdg = self.hunter.get_telemetry().get("heading") if self.hunter else None
             cmd = self.servo.compute(
                 target_cx=target_cx,
                 target_cy=target_cy,
@@ -667,6 +665,7 @@ class HunterSystem:
                 bbox_width=w,
                 desired_width_ratio=self.cfg.control.desired_width_ratio,
                 now=now,
+                hunter_yaw_deg=float(hunter_hdg) if hunter_hdg is not None else None,
             )
 
             fwd = self.dist_ctrl.compute(
@@ -929,22 +928,8 @@ class HunterSystem:
         return None
 
     # =========================================================================
-    # Telemetri ve Günlük Kaydı
+    # Günlük Kaydı
     # =========================================================================
-
-    def _send_telemetry(self, now: float, lock_status: LockStatus, effective_bbox=None):
-        """Sunucuya telemetri gönder."""
-        if self.hunter and self.hunter.connected:
-            telem = self.hunter.get_telemetry()
-            self.server.send_telemetry(
-                lat=telem["lat"], lon=telem["lon"],
-                alt=telem["alt"], heading=telem["heading"],
-                mode=telem["mode"],
-                is_autonomous=1 if self.fsm.state != MissionState.LAND else 0,
-                is_locking=1 if lock_status.all_criteria_met or lock_status.lock_duration > 0.0 else 0,
-                target_bbox=effective_bbox,
-                now=now,
-            )
 
     def _log_loop(self, now: float, track_result, lock_status: LockStatus, start_time: float, effective_bbox=None):
         """Periyodik loop log - detaylı bilgiler."""

@@ -2,11 +2,11 @@
 Savaşan İHA - Kilitlenme Değerlendirici (Lock Evaluator)
 
 ===============================================================================
-🧑‍🏫 YENİ BAŞLAYANLAR İÇİN REHBER: ŞARTNAMEDEKİ 5 KİLİTLENME ŞARTI NEDİR?
+BEŞ GEOMETRİK KİLİTLENME KRİTERİ
 ===============================================================================
 Hava muharebesinde "Hedefi gördüm" demek yetmez; bir füzeyi veya nişangahı hedefe
-kilitlemek için yarışma şartnamesi 5 katı kural koymuştur. Bu modül, her karede
-bu 5 kuralın sağlanıp sağlanmadığını denetleyen bir "hakemdir":
+kilitlemek için beş geometrik koşul tanımlanmıştır. Bu modül, her karede
+bu 5 kuralın sağlanıp sağlanmadığını denetler:
 
 1. BOYUT ŞARTI (min_target_size_ratio >= %5):
    - Hedef gökyüzünde bir sinek kadar uzaktayken kilitlenemezsiniz.
@@ -32,7 +32,7 @@ bu 5 kuralın sağlanıp sağlanmadığını denetleyen bir "hakemdir":
 
 6. 4.0 SANİYE KESİNTİSİZLİK KURALI:
    - Bu 5 kuralın hepsi AYNI ANDA sağlanırsa 4.0 saniyelik sayaç başlar.
-   - Sayaç 4.0 saniyeye ulaştığında "KİLİTLENME BAŞARILI" sayılır ve hakem sunucusuna
+   - Sayaç 4.0 saniyeye ulaştığında "KİLİTLENME BAŞARILI" sayılır ve görev
      kilitlenme paketi gönderilir.
    - Eğer uçak anlık bir türbülansla hedefi yarım saniyeliğine kaçırırsa, sayaç hemen
      sıfırlanmasın diye "hold_grace_time" (tolerans süresi) devreye girer.
@@ -81,7 +81,7 @@ class LockStatus:
 
 class LockEvaluator:
     """
-    Sartname uyumlu kilitlenme degerlendirmesi.
+    Beş geometrik kritere göre kilitlenme değerlendirmesi.
 
     AK: Kamera Gorus Alani (tum frame)
     AV: Hedef Vurus Alani
@@ -147,8 +147,9 @@ class LockEvaluator:
         self,
         target_bbox: Optional[np.ndarray],
         now: Optional[float] = None,
+        lock_bbox: Optional[np.ndarray] = None,
     ) -> LockStatus:
-        """Verilen hedef kutusunu sartnameye gore degerlendir."""
+        """Verilen hedef kutusunu beş geometrik kritere göre değerlendir."""
         now = time.time() if now is None else float(now)
         status = LockStatus()
 
@@ -191,7 +192,14 @@ class LockEvaluator:
         ax1, ay1, ax2, ay2 = self.target_area
         status.in_target_area = (ax1 <= tcx <= ax2) and (ay1 <= tcy <= ay2)
 
-        lock_x1, lock_y1, lock_x2, lock_y2 = self._build_lock_rect(x1, y1, x2, y2)
+        if lock_bbox is not None:
+            lx1, ly1, lx2, ly2 = self._clip_bbox(lock_bbox)
+            if lx2 > lx1 and ly2 > ly1:
+                lock_x1, lock_y1, lock_x2, lock_y2 = self._build_lock_rect(lx1, ly1, lx2, ly2)
+            else:
+                lock_x1, lock_y1, lock_x2, lock_y2 = self._build_lock_rect(x1, y1, x2, y2)
+        else:
+            lock_x1, lock_y1, lock_x2, lock_y2 = self._build_lock_rect(x1, y1, x2, y2)
         status.lock_rect = (lock_x1, lock_y1, lock_x2, lock_y2)
         lock_cx = float((lock_x1 + lock_x2) / 2.0)
         lock_cy = float((lock_y1 + lock_y2) / 2.0)

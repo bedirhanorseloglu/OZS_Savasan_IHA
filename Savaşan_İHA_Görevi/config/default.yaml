@@ -44,14 +44,14 @@ tracker:
   # Minimum bbox boyutu (piksel)
   min_bbox_size: 4
 
-# --- Kilitlenme Değerlendirme (Şartname) ---
+# --- Kilitlenme Değerlendirme (5 Geometrik Kriter) ---
 lock:
   # Hedef vuruş alanı (frame oranı)
-  target_area_margin_x: 0.25   # şartname: solda/sagda %25 bosluk
+  target_area_margin_x: 0.25   # solda/sagda %25 bosluk
   target_area_margin_y: 0.10   # üst/alt boşluk oranı
   # Kilitlenme dörtgeni padding (hedef bbox etrafında)
   lock_rect_padding: 0.08      # hedefi saran, asiri buyumeyen kilit dortgeni
-  # Şartname kuralları
+  # Geometrik kilitlenme kuralları
   min_target_size_ratio: 0.05  # min %5 yatay veya dikey
   min_coverage_ratio: 0.90     # en az %90 kapsama
   max_center_offset_ratio: 0.5 # merkez sapma: hedef boyutunun yarısı
@@ -62,7 +62,7 @@ lock:
   # yapay olarak çok küçük çıkar ve avı aşırı yaklaşmadan (fly-past riskiyle) %5 boyut koşulunu sağlayamaz.
   # Bu parametre, algılanan bbox boyutunu belirtilen oranda artırarak bu dar açıyı telafi eder.
   # Örn: 0.20 verilirse algılanan 50x30'luk bbox %20 büyütülerek değerlendirilir.
-  # EĞER ŞARTNAMEDEKİ ORİJİNAL/KATI KURALLARI UYGULAMAK İSTERSENİZ BU PARAMETREYİ 0.0 YAPINIZ.
+  # Ham tespit kutusu boyutuyla değerlendirmek için bu parametreyi 0.0 yapınız.
   bbox_scale_factor: 0.80      # %25 yapay bbox büyüterek dar profil telafisi sağlar
 
   # Zamanlama

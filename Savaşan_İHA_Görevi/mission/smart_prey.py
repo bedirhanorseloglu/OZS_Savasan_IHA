@@ -21,7 +21,7 @@ Savaşan İHA - Akıllı Av Otopilotu (Smart Prey / Evader AI)
    Eğer iki cevap da "EVET" ise, avcı bize kilitlenmek üzeredir! Panik ve Kaçış Modu başlar!
 
 3. KAÇIŞ TAKTİKLERİ (NASIL KAÇAR?):
-   Yarışma şartnamesindeki "4.0 saniye kesintisiz hedefe bakma" kuralını bozmak için
+   Avcının "4.0 saniye kesintisiz hedefe bakma" kilit sayacını bozmak için
    askeri havacılıkta kullanılan 3 taktiği sırayla uygular:
    
    - Taktik 1: S-Turn (Zikzak Kaçış):

@@ -3,10 +3,22 @@ __pycache__/
 *.py[cod]
 .venv/
 .python/
+.pytest_cache/
 
 # Local logs and generated captures
 system_log.txt
 Savaşan_İHA_Görevi/image/
 
-# Benchmark output can be regenerated with benchmark_simulation.py
-benchmark_results.png
+# Benchmark output in root can be regenerated with benchmark_simulation.py
+/benchmark_results.png
+
+# Exclude presentation notes, academic report/paper, and local presentation build files
+*.docx
+~$*.docx
+PROJE_RAPORU.md
+PROJE_RAPORU.pdf
+Proje_Raporunu_Ac.bat
+Savasan_IHA_Sunum.html
+Sunumu_Baslat.bat
+sunum/
+rapor_gorselleri/

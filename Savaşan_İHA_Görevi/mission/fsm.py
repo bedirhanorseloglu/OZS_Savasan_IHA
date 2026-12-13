@@ -26,7 +26,7 @@ Savaşan İHA - Görev Durum Makinesi (Mission Finite State Machine - FSM)
    - DETECTED: Yapay zeka bir anlığına hedef gördü, ama emin olmak için 0.3 sn bekliyor.
    - INTERCEPT: Hedef kesinleşti! Uçak burnunu hedefe çevirip mesafeyi kapatıyor.
    - TRACK: Hedefin arkasına yerleşildi, güvenli mesafeden takip ediliyor.
-   - LOCK_HOLD: 5 şartname kuralı sağlandı! 4.0 saniyelik kilitlenme geri sayımı başladı.
+   - LOCK_HOLD: 5 geometrik kilit kuralı sağlandı! 4.0 saniyelik kilitlenme geri sayımı başladı.
    - LOCKED: Tebrikler! 4 saniye kesintisiz kilit tamamlandı, görev başarılı!
    - REACQUIRE: Eyvah, hedef anlık olarak kayboldu! Son bilinen yöne doğru 30 sn arama yapılıyor.
    - LAND: Görev bittiğinde veya acil durumda güvenli iniş.

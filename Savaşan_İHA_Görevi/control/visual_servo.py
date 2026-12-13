@@ -167,6 +167,8 @@ class VisualServo:
         self.guidance_mode = guidance_mode.upper()
         self._pn_gain = pn_gain
         self._prev_heading_deg: Optional[float] = None
+        self._prev_los_deg: Optional[float] = None
+        self._prev_hunter_yaw_deg: Optional[float] = None
         self._filtered_los_rate = 0.0
         self._max_yaw_rate = max_yaw_rate
         self._fov_h = float(horizontal_fov_deg)
@@ -210,6 +212,8 @@ class VisualServo:
         bbox_width: float = 40.0,
         desired_width_ratio: float = 0.040,
         now: Optional[float] = None,
+        hunter_yaw_deg: Optional[float] = None,
+        meas_cx: Optional[float] = None,
     ) -> ServoCommand:
         """
         Görsel verilerden yönlendirme komutunu hesaplar.
@@ -220,27 +224,38 @@ class VisualServo:
             dt = max(now - self._last_time, 1e-4)
         self._last_time = now
 
-        # 1. GELECEĞİ TAHMİN ET (Lead Compensation):
-        # Uçak komut verip dönene kadar milisaniyeler geçer.
-        # Bu yüzden hedefin ŞU ANKİ yerine değil, hedefin hızını hesaba katarak
-        # "biraz sonra olacağı yere" (pred_cx, pred_cy) nişan alıyoruz.
-        pred_cx = target_cx + target_vx * self._lead_time
-        pred_cy = target_cy + target_vy * self._lead_time
-
-        # Pikselleri -1.0 (en sol/üst) ile +1.0 (en sağ/alt) arasına normalize ediyoruz.
-        # 0.0 tam ekranın ortası (hedef noktamız) demektir.
-        x_error = (pred_cx - self._half_w) / self._half_w  # [-1, 1]
-        y_error = (pred_cy - self._half_h) / self._half_h  # [-1, 1]
-
         # Kameranın görüş açıları (Lens FOV - Field of View):
         # Kamera yatayda toplam 110 dereceyi, dikeyde 75 dereceyi görüyor.
         fov_h = self._fov_h
         fov_v = self._fov_v
 
-        # 2. PİKSEL HATASINI AÇIYA ÇEVİRME:
-        # Ekrandaki piksel kaçıklığını uçağın pusula açısına (dereceye) çeviriyoruz.
-        # Örneğin hedef ekranın en sağındaysa (x_error = +1.0), uçak 55 derece sağa bakmalıdır.
-        heading_error_deg = x_error * (fov_h / 2.0)
+        # 1. GELECEĞİ TAHMİN ET (Ego-Motion Telafili Lead Compensation):
+        # Kamera kendi ekseninde dönerken (prev_yaw) oluşan görünür piksel kaymasını arındır.
+        if self.guidance_mode == "PN" and hunter_yaw_deg is None:
+            ego_vx = -(self._prev_yaw / max(fov_h / 2.0, 1e-3)) * self._half_w
+            compensated_vx = target_vx - ego_vx
+            pred_cx = target_cx + compensated_vx * self._lead_time
+            pred_cy = target_cy + target_vy * (self._lead_time * 0.5)
+        else:
+            # Eylemsiz LOS hızı (dλ/dt) zaten gerçek önleme açısını ürettiği için
+            # görüntü düzleminde çifte türev salınımı yaratma.
+            pred_cx = target_cx
+            pred_cy = target_cy
+
+        # Pikselleri -1.0 (en sol/üst) ile +1.0 (en sağ/alt) arasına normalize ediyoruz.
+        # 0.0 tam ekranın ortası (hedef noktamız) demektir.
+        x_error = (pred_cx - self._half_w) / self._half_w  # [-1, 1]
+        y_error = (pred_cy - self._half_h) / self._half_h  # [-1, 1]
+        sync_cx = meas_cx if meas_cx is not None else target_cx
+        raw_x_error = (sync_cx - self._half_w) / self._half_w
+
+        # 2. PİKSEL HATASINI AÇIYA ÇEVİRME (Tam Pinhole Trigonometrisi):
+        # Geniş açılı (110° FOV) lenste doğrusal yaklaşım merkezde %33 optik sapma yaratır.
+        # Gerçek bakış açısı: η = arctan(x_norm * tan(FOV / 2))
+        tan_half_h = math.tan(math.radians(fov_h / 2.0))
+        tan_half_v = math.tan(math.radians(fov_v / 2.0))
+        heading_error_deg = math.degrees(math.atan(x_error * tan_half_h))
+        raw_bearing_deg = math.degrees(math.atan(raw_x_error * tan_half_h))
 
         # 3. TEK KAMERAYLA METRE CİNSİNDEN MESAFE TAHMİNİ (Pinhole Geometrisi):
         # Derinlik kameramız (LiDAR) yok, tek bir standart kameramız var.
@@ -254,7 +269,7 @@ class VisualServo:
         # Dikey açı hatası ve trigonometri ile irtifa farkı (metre):
         # İrtifa Farkı = Mesafe * sin(Dikey Açı)
         # Image y grows downward: a target below center requires a descent command.
-        pitch_error_deg = y_error * (fov_v / 2.0)
+        pitch_error_deg = math.degrees(math.atan(y_error * tan_half_v))
         altitude_error_m = estimated_dist * math.sin(math.radians(pitch_error_deg))
 
         # 4. KAZANÇ AYARLAMA (Gain Scheduling):
@@ -272,22 +287,31 @@ class VisualServo:
         # Hedef manevra yapıyorsa (viraj alıyorsa), arkasından kovalamak yerine
         # görüş hattı dönüş hızına (LOS Rate: dλ/dt) bakarak hedefin önüne "kesme" atar.
         if self.guidance_mode == "PN":
-            if self._prev_heading_deg is not None and dt > 1e-4:
-                raw_los_rate = (heading_error_deg - self._prev_heading_deg) / dt
+            if hunter_yaw_deg is not None:
+                los_deg = float(hunter_yaw_deg) + raw_bearing_deg
+                if self._prev_los_deg is not None and dt > 1e-4:
+                    d_los = (los_deg - self._prev_los_deg + 180.0) % 360.0 - 180.0
+                    raw_los_rate = d_los / dt
+                else:
+                    raw_los_rate = 0.0
+                self._prev_los_deg = los_deg
             else:
-                raw_los_rate = 0.0
-            self._prev_heading_deg = heading_error_deg
+                if self._prev_heading_deg is not None and dt > 1e-4:
+                    raw_los_rate = (raw_bearing_deg - self._prev_heading_deg) / dt + self._prev_yaw
+                else:
+                    raw_los_rate = 0.0
+            self._prev_heading_deg = raw_bearing_deg
 
-            # Gürültü yumuşatma (Low-pass filter)
-            self._filtered_los_rate = 0.65 * raw_los_rate + 0.35 * self._filtered_los_rate
-            
-            # Augmented PN: a_turn = N * los_rate + K_align * heading_error
-            pn_cmd = self._pn_gain * self._filtered_los_rate + (1.2 * heading_error_deg * gain_scale)
+            # Gürültü yumuşatma (Alçak geçiren filtre - piksel nicemleme gürültüsünü bastırır)
+            self._filtered_los_rate = 0.35 * raw_los_rate + 0.65 * self._filtered_los_rate
+
+            # Augmented PN: eylemsiz görüş hattı dönüş hızı + nişangah hizalama terimi
+            pn_cmd = (self._pn_gain * gain_scale * self._filtered_los_rate) + (1.65 * heading_error_deg)
             yaw_rate = float(np.clip(pn_cmd, -self._max_yaw_rate, self._max_yaw_rate))
         else:
             # B) KLASİK PURE PURSUIT (PID):
             # Hedefin şu anki açısal hatasını doğrudan PID döngüsüyle sıfırlamaya çalışır.
-            yaw_rate = self._yaw_pid.compute(heading_error_deg * gain_scale, dt)
+            yaw_rate = self._yaw_pid.compute(raw_bearing_deg * gain_scale, dt)
 
         # Dikey irtifa kontrolü (Vz m/s)
         vz = self._alt_pid.compute(altitude_error_m * gain_scale, dt)
@@ -336,6 +360,8 @@ class VisualServo:
         self._yaw_pid.reset()
         self._alt_pid.reset()
         self._prev_heading_deg = None
+        self._prev_los_deg = None
+        self._prev_hunter_yaw_deg = None
         self._filtered_los_rate = 0.0
         self._prev_yaw = 0.0
         self._prev_vz = 0.0

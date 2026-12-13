@@ -1,7 +1,7 @@
 """
 Savasan IHA - HUD Overlay
 
-Kamera goruntusu uzerine sartnameye uygun ve rapora eklenebilir
+Kamera goruntusu uzerine kilitlenme kriterlerini ve telemetriyi cizen
 okunur bir HUD katmani cizer.
 """
 
@@ -18,7 +18,7 @@ from perception.lock_evaluator import LockStatus
 
 
 class HUD:
-    """Şartnameyle uyumlu HUD katmanı (kamera görüntüsü üzerine bilgi çizdirme)."""
+    """HUD katmanı (kamera görüntüsü üzerine kilitlenme ve telemetri çizimi)."""
 
     LOCK_COLOR = (0, 0, 255)          # #FF0000
     TARGET_AREA_COLOR = (0, 215, 255) # sari
@@ -61,6 +61,11 @@ class HUD:
         groundspeed_mps: float = 0.0,
         guidance_mode: str = "PN",
         prey_behavior: str = "PATROL",
+        target_distance_m: Optional[float] = None,
+        show_lock_modal: bool = True,
+        show_legend: bool = True,
+        total_locks: Optional[int] = None,
+        auto_evade: Optional[bool] = None,
     ) -> np.ndarray:
         """HUD ciz."""
         overlay = frame.copy()
@@ -68,16 +73,19 @@ class HUD:
         self._draw_target_area(overlay)
         self._draw_camera_center(overlay)
         self._draw_raw_bbox(overlay, raw_bbox)
-        self._draw_track_bbox(overlay, track_bbox)
+        if lock_status.lock_rect is None:
+            self._draw_track_bbox(overlay, track_bbox)
         self._draw_lock_rect(overlay, lock_status)
         self._draw_guidance_line(overlay, track_bbox)
 
         left_panel = overlay.copy()
-        self._panel(left_panel, 12, 12, 380, 178)
+        left_h = 224 if (total_locks is not None or auto_evade is not None) else 178
+        self._panel(left_panel, 12, 12, 396, left_h)
         self._panel(left_panel, 12, self._fh - 178, 440, 178)
 
         right_panel = overlay.copy()
-        self._panel(right_panel, self._fw - 354, 12, 342, 244)
+        right_panel_h = 264 if target_distance_m is not None else 244
+        self._panel(right_panel, self._fw - 354, 12, 342, right_panel_h)
 
         overlay = cv2.addWeighted(left_panel, self.PANEL_ALPHA, overlay, 1 - self.PANEL_ALPHA, 0)
         overlay = cv2.addWeighted(right_panel, self.PANEL_ALPHA, overlay, 1 - self.PANEL_ALPHA, 0)
@@ -95,16 +103,20 @@ class HUD:
             groundspeed_mps=groundspeed_mps,
             guidance_mode=guidance_mode,
             prey_behavior=prey_behavior,
+            total_locks=total_locks,
+            auto_evade=auto_evade,
         )
         self._draw_metrics(
             overlay,
             lock_status=lock_status,
             track_confidence=track_confidence,
+            target_distance_m=target_distance_m,
         )
         self._draw_criteria(overlay, lock_status)
-        self._draw_legend(overlay, track_bbox)
+        if show_legend:
+            self._draw_legend(overlay, track_bbox)
 
-        if lock_status.is_locked:
+        if show_lock_modal and lock_status.is_locked:
             h, w = overlay.shape[:2]
             cx, cy = w // 2, h // 2
             card_w, card_h = 520, 180
@@ -198,6 +210,7 @@ class HUD:
             return
         lx1, ly1, lx2, ly2 = lock_status.lock_rect
         cv2.rectangle(frame, (lx1, ly1), (lx2, ly2), self.LOCK_COLOR, 2)
+        cv2.circle(frame, ((lx1 + lx2) // 2, (ly1 + ly2) // 2), 3, self.LOCK_COLOR, -1)
         cv2.putText(
             frame,
             "Kilitlenme Dortgeni",
@@ -223,6 +236,8 @@ class HUD:
         groundspeed_mps: float,
         guidance_mode: str = "PN",
         prey_behavior: str = "PATROL",
+        total_locks: Optional[int] = None,
+        auto_evade: Optional[bool] = None,
     ):
         state_label = self._state_label(mission_state)
         state_color = self._state_color(mission_state)
@@ -244,17 +259,30 @@ class HUD:
                     cv2.FONT_HERSHEY_SIMPLEX, 0.48, self.MUTED, 1, cv2.LINE_AA)
         cv2.putText(frame, f"Yer: {groundspeed_mps:.1f} m/s", (210, 148),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.48, self.MUTED, 1, cv2.LINE_AA)
-        guidance_text = f"Gudum: {guidance_mode}"
+        guidance_display = "Augmented PN" if guidance_mode == "PN" else ("Pure Pursuit" if guidance_mode == "PURE_PURSUIT" else guidance_mode)
+        guidance_text = f"Gudum: {guidance_display}"
         prey_text = f"Hedef: {prey_behavior}"
         cv2.putText(frame, guidance_text, (24, 170),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.46, self.GUIDE, 1, cv2.LINE_AA)
-        cv2.putText(frame, prey_text, (210, 170),
+        cv2.putText(frame, prey_text, (215, 170),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.44, self.WARN if "EVADE" in prey_behavior or "BREAK" in prey_behavior else self.MUTED, 1, cv2.LINE_AA)
+
+        if total_locks is not None or auto_evade is not None:
+            kilit_str = f"Toplam Kilit: {total_locks if total_locks is not None else 0}"
+            cv2.putText(frame, kilit_str, (24, 194),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.48, self.OK if (total_locks or 0) > 0 else self.TEXT, 1, cv2.LINE_AA)
+            if auto_evade is not None:
+                ev_str = f"Oto-Kacis: {'ACIK' if auto_evade else 'MANUEL'}"
+                ev_col = self.WARN if auto_evade else (255, 190, 80)
+                cv2.putText(frame, ev_str, (215, 194),
+                            cv2.FONT_HERSHEY_SIMPLEX, 0.46, ev_col, 1, cv2.LINE_AA)
+            cv2.putText(frame, "[G] Gudum  [SPACE] Kacis  [P] Duraklat  [R] Sifirla", (24, 218),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.40, (205, 220, 235), 1, cv2.LINE_AA)
 
         ts = server_time or time.time()
         clock_text = self._format_clock(ts)
         right_x = self._fw - 336
-        cv2.putText(frame, "Sunucu Saati", (right_x, 38),
+        cv2.putText(frame, "Sistem Saati", (right_x, 38),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.60, self.MUTED, 1, cv2.LINE_AA)
         cv2.putText(frame, clock_text, (right_x, 70),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.86, self.TEXT, 2, cv2.LINE_AA)
@@ -266,10 +294,14 @@ class HUD:
         frame: np.ndarray,
         lock_status: LockStatus,
         track_confidence: float,
+        target_distance_m: Optional[float] = None,
     ):
         x0 = self._fw - 336
         y = 98
-        lines = [
+        lines = []
+        if target_distance_m is not None:
+            lines.append(("Hedef Uzakligi", f"{target_distance_m:.1f} m"))
+        lines.extend([
             ("Takip Guveni", f"{track_confidence:.2f}"),
             ("Kilitlenme Suresi", f"{lock_status.lock_duration:.2f} / 4.00 sn"),
             ("Hedef Boyutu", f"%{lock_status.target_size_ratio * 100:.2f}"),
@@ -286,7 +318,7 @@ class HUD:
                 "Kilit Merkezi",
                 f"x={lock_status.lock_center_px[0]:.0f}  y={lock_status.lock_center_px[1]:.0f}",
             ),
-        ]
+        ])
 
         for idx, (label, value) in enumerate(lines):
             yy = y + idx * 18
@@ -296,7 +328,7 @@ class HUD:
                         cv2.FONT_HERSHEY_SIMPLEX, 0.42, self.TEXT, 1, cv2.LINE_AA)
 
         bar_x = x0
-        bar_y = 232
+        bar_y = y + len(lines) * 18 + 10
         bar_w = 294
         cv2.rectangle(frame, (bar_x, bar_y), (bar_x + bar_w, bar_y + 12), (60, 60, 60), -1)
         fill_w = int(bar_w * min(lock_status.lock_progress, 1.0))
@@ -317,7 +349,7 @@ class HUD:
             ("Tum sartlar saglandi", lock_status.all_criteria_met),
         ]
 
-        cv2.putText(frame, "Sartname Kontrol Listesi", (x0, y0),
+        cv2.putText(frame, "Kilitlenme Kriterleri", (x0, y0),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.66, self.TEXT, 2, cv2.LINE_AA)
 
         for idx, (label, ok) in enumerate(criteria):

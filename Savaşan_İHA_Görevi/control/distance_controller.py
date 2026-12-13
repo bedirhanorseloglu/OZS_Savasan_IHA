@@ -6,7 +6,7 @@ Savaşan İHA - Mesafe Kontrolcüsü (Distance Controller)
 ===============================================================================
 
 1. PROBLEM: MESAFE SENSÖRÜMÜZ (LIDAR) YOKKEN MESAFEYİ NASIL KORURUZ?
-   Avcı uçağımız, öndeki av uçağını ne çok uzaktan takip etmeli (şartnamedeki %5
+   Avcı uçağımız, öndeki av uçağını ne çok uzaktan takip etmeli (geometrik %5
    boyut kuralı sağlanamaz) ne de çok yakınına girmelidir (çarpışma veya uçağın
    önüne geçip onu kaybetme - fly-past riski).
    Elimizdeki tek sensör kamera olduğu için mesafeyi "Hedefin ekrandaki kutu genişliği"
