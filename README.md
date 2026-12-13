@@ -24,6 +24,7 @@
 </p>
 
 <p>
+  <a href="#demo">Demo</a> &nbsp;·&nbsp;
   <a href="#mimari">Mimari</a> &nbsp;·&nbsp;
   <a href="#algilama-ve-kestirim">Algılama & Kestirim</a> &nbsp;·&nbsp;
   <a href="#kilitlenme-ve-gudum">Kilitlenme & Güdüm</a> &nbsp;·&nbsp;
@@ -60,6 +61,19 @@
     </td>
   </tr>
 </table>
+
+<br />
+
+---
+
+<a id="demo"></a>
+
+## Canlı Simülasyon Demosu
+
+<p align="center">
+  <img src="docs/images/simulation_demo.webp" alt="Canlı 3B Simülasyon Demosu: Arama, Takip, Kilitlenme ve Güdüm Geçişi" width="100%" /><br />
+  <sub><em>Hedef arama, yaklaşma, 4.0 sn kesintisiz kilitlenme ve Evader AI kaçış manevraları altında <code>Augmented PN</code> → <code>Pure Pursuit</code> canlı güdüm geçişi · 2× hızlandırılmış kayıt.</em></sub>
+</p>
 
 <br />
 
@@ -307,7 +321,7 @@ python main.py --config config/default.yaml
 ├── benchmark_simulation.py             # Senaryo A / B / C karşılaştırma scripti
 ├── Canli_Simulasyonu_Baslat.bat        # Windows tek tık simülasyon başlatıcı
 ├── requirements.txt                    # Python bağımlılıkları
-├── docs/images/                        # Mimari, algılama, güdüm ve benchmark görselleri
+├── docs/images/                        # Mimari, algılama, güdüm, benchmark görselleri ve simülasyon demosu
 └── Savaşan_İHA_Görevi/
     ├── main.py                         # ROS / ArduPilot SITL kapalı döngü görev kodu
     ├── config/default.yaml             # Kamera, YOLO, EKF, kilit, PID/PN ve MAVLink ayarları
