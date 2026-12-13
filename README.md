@@ -7,9 +7,9 @@
 <h1>Savaşan İHA — Otonom Takip ve Kilitlenme</h1>
 
 <p>
-  <strong>Radar yok. LiDAR yok.</strong> Yalnızca tek bir ön kamera görüntüsüyle hedef İHA'yı algılayan,<br />
-  6-durumlu EKF ile kestiren, Augmented Proportional Navigation ile önleme rotası kuran<br />
-  ve <strong>4.0 saniye kesintisiz kilitlenme</strong> sağlayan 25 Hz kapalı döngü otonom takip sistemi.
+  Bu projede <strong>radar veya LiDAR kullanmadan</strong>, yalnızca tek bir ön kamera görüntüsüyle<br />
+  başka bir İHA'yı bulan, 6-durumlu EKF ile izini tutan, Augmented Proportional Navigation ile<br />
+  önüne geçerek takip eden ve <strong>4.0 saniye kesintisiz kilitlenen</strong> bir otonom takip sistemi geliştirdim.
 </p>
 
 <br />
@@ -48,7 +48,7 @@
     </td>
     <td align="center" width="25%">
       <h2>0 Kopma</h2>
-      <sub><strong>60 sn Kaçış Stres Testi</strong><br />Klasik takipte 7 kez kilit kaybı</sub>
+      <sub><strong>Yaklaşma Sonrası %100 Tutma</strong><br />Klasik takipte 7 kez kilit kaybı</sub>
     </td>
     <td align="center" width="25%">
       <h2>%33.6</h2>
@@ -56,7 +56,7 @@
     </td>
     <td align="center" width="25%">
       <h2>25 Hz</h2>
-      <sub><strong>Kapalı Döngü Hızı</strong><br />40 ms algı–kestirim–eylem çevrimi</sub>
+      <sub><strong>Kapalı Döngü Hızı</strong><br />Her 40 ms'de tam algı–eylem döngüsü</sub>
     </td>
   </tr>
 </table>
@@ -69,7 +69,7 @@
 
 ## 25 Hz Kapalı Döngü Mimarisi
 
-Sistem, her **40 milisaniyede** bir monoküler kamera karesini işleyerek dört katmanlı kapalı döngüyü tamamlar: **Algılama (Sense) → Kestirim (Estimate) → Karar (Decide) → Eylem (Act)**.
+Kameradan gelen her kareyi **40 milisaniyede** bir işleyip dört aşamalı bir döngüden geçiriyorum: **Algılama (Sense) → Kestirim (Estimate) → Karar (Decide) → Eylem (Act)**.
 
 <p align="center">
   <img src="docs/images/02_architecture_loop.webp" alt="25 Hz Kapalı Döngü Otonom Hava Muharebesi Mimarisi" width="100%" />
@@ -79,19 +79,19 @@ Sistem, her **40 milisaniyede** bir monoküler kamera karesini işleyerek dört 
   <tr>
     <td width="25%" valign="top">
       <strong>01 · Algılama</strong><br /><br />
-      1280×720 HD karede 110°×75° geniş açı ile <strong>YOLOv11</strong> hedef tespiti. Uzak veya küçük hedeflerde 640×384 <strong>ROI Fallback</strong> kırpması otomatik devreye girer.
+      1280×720 HD görüntüde 110°×75° geniş açıyla <strong>YOLOv11</strong> hedefi arıyor. Hedef uzaktayken tam karede kaçarsa 640×384 <strong>ROI Fallback</strong> penceresi devreye giriyor.
     </td>
     <td width="25%" valign="top">
       <strong>02 · Kestirim</strong><br /><br />
-      <strong>6-Durumlu EKF</strong> (<code>[cx, cy, vx, vy, w, h]</code>) ile piksel titreşimini siler, Mahalanobis eşiğiyle sahte tespitleri eler ve kısa kayıplarda <strong>Coasting</strong> ile izi korur.
+      <strong>6-Durumlu EKF</strong> (<code>[cx, cy, vx, vy, w, h]</code>) ile tespit titreşimini temizliyorum. Mahalanobis eşiği sahte tespitleri eliyor, <strong>Coasting</strong> ise kısa kayıplarda izi tutuyor.
     </td>
     <td width="25%" valign="top">
       <strong>03 · Karar</strong><br /><br />
-      <strong>10-Durumlu Mission FSM</strong>, 5 geometrik kilit kriterini eşzamanlı denetler; 4.0 sn kesintisiz başarıyı doğrular veya kayıpta <em>Expanding Square</em> aramasına geçer.
+      <strong>10-Durumlu Mission FSM</strong>, 5 geometrik kilit şartını aynı anda kontrol ediyor. 4.0 sn kesintisiz dolunca kilidi onaylıyor; hedef çıkarsa <em>Expanding Square</em> aramasına geçiyor.
     </td>
     <td width="25%" valign="top">
       <strong>04 · Eylem</strong><br /><br />
-      <strong>Augmented PN (N = 3.2)</strong> ile hedefin gelecek konumuna önleme rotası kurar, <strong>Logaritmik Mesafe PID</strong> ile çarpışma olmadan kilit mesafesinde hız eşler.
+      <strong>Augmented PN (N = 3.2)</strong> ile hedefin bir sonraki konumuna önleme veriyorum. <strong>Logaritmik Mesafe PID</strong> ise çarpmadan kilit mesafesinde hız eşliyor.
     </td>
   </tr>
 </table>
@@ -104,7 +104,7 @@ Sistem, her **40 milisaniyede** bir monoküler kamera karesini işleyerek dört 
 
 ## Algılama ve Kestirim
 
-Tek kamerayla yüksek hızlı hava muharebesinde iki temel problem çözülür: **uzaktaki küçük İHA'yı kaçırmadan görmek** ve **tespit gürültüsünü/kısa kopmaları filtreleyip hedef hızını kestirmek**.
+Tek kamerayla takip yaparken en çok zorlandığım iki yer vardı: hedef uzaktayken birkaç piksele düşüp kaybolması ve tespit kutusunun her karede titremesi. Bunları iki aşamalı ROI taraması ve 6-durumlu EKF ile çözdüm.
 
 <table width="100%">
   <tr>
@@ -112,13 +112,13 @@ Tek kamerayla yüksek hızlı hava muharebesinde iki temel problem çözülür: 
       <img src="docs/images/03_perception_roi.webp" alt="YOLOv11 ve 640x384 ROI Fallback" width="100%" />
       <br /><br />
       <strong>İki Aşamalı Algılama (ROI Fallback)</strong><br />
-      Tam kare taramada kaybolan küçük hedefler, EKF'nin tahmin ettiği bölge merkezli <code>640×384</code> pencerede yüksek çözünürlükle yeniden taranır.
+      Tam karede hedef kaçtığında, EKF'nin tahmin ettiği bölgeden <code>640×384</code>'lük bir kırpma alıp modeli sadece o alana odaklıyorum.
     </td>
     <td width="50%" valign="top">
       <img src="docs/images/04_ekf_tracking.webp" alt="6-Durumlu EKF, Coasting ve Mahalanobis Gating" width="100%" />
       <br /><br />
       <strong>6-Durumlu EKF & Coasting</strong><br />
-      Hedefin konumunu, piksel hızını ve boyutunu ortak kestirir. <code>Mahalanobis Gating</code> arka plan sıçramalarını reddeder; <code>Coasting</code> 15 kareye kadar izi sürdürür.
+      Konumun yanında hedefin piksel hızını ve kutu boyutunu da kestiriyorum. <code>Mahalanobis Gating</code> alakasız sıçramaları reddediyor; <code>Coasting</code> 15 kareye kadar hedefi bellekte sürdürüyor.
     </td>
   </tr>
 </table>
@@ -130,7 +130,7 @@ Tek kamerayla yüksek hızlı hava muharebesinde iki temel problem çözülür: 
 |---|---|
 | Kamera Geometrisi | `1280 × 720` piksel · `110°` yatay / `75°` dikey görüş açısı (Pinhole izdüşüm) |
 | Birincil Dedektör | Ultralytics `YOLOv11` (`Savaşan_İHA_Görevi/models/model.pt`) |
-| İkincil Tarama | EKF tahmin penceresi üzerinde `640 × 384` yüksek yoğunluklu ROI Fallback |
+| İkincil Tarama | EKF tahmin penceresi üzerinde `640 × 384` ROI Fallback |
 | Durum Vektörü | `x = [cx, cy, vx, vy, w, h]ᵀ` (sabit hızlı kinematik + asimetrik boyut filtresi) |
 | Aykırı Değer Reddi | Mahalanobis mesafe eşiği (gating) + güven skoru ağırlıklı güncelleme |
 
@@ -144,7 +144,7 @@ Tek kamerayla yüksek hızlı hava muharebesinde iki temel problem çözülür: 
 
 ## Kilitlenme Doğrulaması ve Önleme Güdümü
 
-Klasik kuyruk takibi (*Pure Pursuit*), hedef sert viraj attığında sürekli geride kalır. Sistem, hedefi **gördüğü yere değil gideceği noktaya** yönelir ve kilit başarısını 5 geometrik şartla doğrular.
+Klasik kuyruk takibi (*Pure Pursuit*), rakip sert viraj attığında hep bir adım geriden geliyor. Bu yüzden hedefin **şu an olduğu yere değil, gideceği noktaya** yönelen Augmented PN kullandım ve kilit başarısını 5 geometrik şartla doğruladım.
 
 <table width="100%">
   <tr>
@@ -152,13 +152,13 @@ Klasik kuyruk takibi (*Pure Pursuit*), hedef sert viraj attığında sürekli ge
       <img src="docs/images/05_lock_criteria.webp" alt="4.0 Saniyelik Kilitlenme İçin 5 Geometrik Kriter" width="100%" />
       <br /><br />
       <strong>5 Geometrik Kilit Kriteri (4.0 sn)</strong><br />
-      Hedef boyutu ≥ %5, hedef ve kilit merkezlerinin nişangah alanında olması, kapsama ≥ %90 ve merkez sapması toleransı 4.0 sn boyunca kesintisiz sağlanır.
+      Hedef boyutu ≥ %5, hedef ve kilit merkezlerinin nişangah alanında olması, kapsama ≥ %90 ve merkez sapması sınırı 4.0 sn boyunca kesintisiz sağlanmalı.
     </td>
     <td width="50%" valign="top">
       <img src="docs/images/06_guidance_pn.webp" alt="Pure Pursuit vs Augmented PN N=3.2" width="100%" />
       <br /><br />
       <strong>Augmented Proportional Navigation (N = 3.2)</strong><br />
-      Bakış hattı açısal hızını (LOS rate) ve hedefin kaçış ivmesini hesaba katarak kuyruk takibindeki gecikmeyi ortadan kaldırır.
+      Bakış hattının dönüş hızını (LOS rate) ve hedefin kaçış ivmesini hesaba katarak virajı içeriden kesiyor ve kilit kopmasını önlüyor.
     </td>
   </tr>
 </table>
@@ -167,7 +167,7 @@ Klasik kuyruk takibi (*Pure Pursuit*), hedef sert viraj attığında sürekli ge
 
 ## Mesafe Kontrolü ve Kaçış Stres Testi
 
-Güdüm yalnızca yönelmekle bitmez; yaklaşma hızı doğru yönetilmezse avcı ya hedefe çarpar ya da menzil dışına düşer. Sistem, hızını **logaritmik oranla** dengeler ve **kural tabanlı rakip ajan (Evader AI)** karşısında test edilir.
+Sadece doğru yöne dönmek yetmiyor; yaklaşma hızı iyi ayarlanmazsa avcı ya hedefe çarpıyor ya da geride kalıp kilit boyutunun altına düşüyor. Bunu **logaritmik oranlı hız kontrolü** ile çözdüm ve sistemi kendi yazdığım **kural tabanlı rakip ajan (Evader AI)** karşısında test ettim.
 
 <table width="100%">
   <tr>
@@ -175,13 +175,13 @@ Güdüm yalnızca yönelmekle bitmez; yaklaşma hızı doğru yönetilmezse avc�
       <img src="docs/images/07_log_pid.webp" alt="Logaritmik Mesafe PID Kontrolü" width="100%" />
       <br /><br />
       <strong>Logaritmik Mesafe PID</strong><br />
-      Mesafe hatasını <code>ln(w / w_ref)</code> üzerinden hesaplar. Uzakta hızlı yaklaşma, yakın mesafede yumuşak frenleme ve çarpışma koruması sağlar.
+      Mesafe hatasını <code>ln(w / w_ref)</code> üzerinden hesaplıyorum. Uzakta hızlı kapatıp yakın mesafede yumuşak frenleyerek çarpışmayı önlüyor.
     </td>
     <td width="50%" valign="top">
       <img src="docs/images/08_evader_ai.webp" alt="Hedef İHA Otonom Kaçış Manevraları" width="100%" />
       <br /><br />
       <strong>Evader AI — 3 Aşamalı Stres Testi</strong><br />
-      85 m içinde takip edildiğini algılayan rakip İHA sırasıyla <code>Evade Zigzag</code>, <code>Altitude Jink</code> ve 85° <code>Break Turn</code> manevraları uygular.
+      85 m içinde takip edildiğini fark eden av İHA sırayla <code>Evade Zigzag</code>, <code>Altitude Jink</code> ve 85° <code>Break Turn</code> kaçış manevraları yapıyor.
     </td>
   </tr>
 </table>
@@ -194,7 +194,7 @@ Güdüm yalnızca yönelmekle bitmez; yaklaşma hızı doğru yönetilmezse avc�
 
 ## Canlı 3B Simülasyon ve HUD Telemetrisi
 
-Gazebo, ROS veya uçuş kontrolcüsü gerektirmeden doğrudan çalışan etkileşimli 3B sentetik simülasyon (`live_simulation.py`), güdüm algoritmalarını ve kaçış manevralarını gerçek zamanlı karşılaştırmaya olanak tanır.
+Gazebo, ROS veya uçuş kontrolcüsü kurmadan da sistemi canlı deneyebilmek için `live_simulation.py` içinde etkileşimli bir 3B sentetik simülasyon hazırladım. Uçuş sırasında tek tuşla güdüm modunu değiştirip aradaki farkı anında görebiliyorum.
 
 <p align="center">
   <img src="docs/images/09_live_telemetry.webp" alt="Otonom Uçuş ve Kilitlenme Telemetrisi Analizi" width="100%" />
@@ -229,13 +229,17 @@ Gazebo, ROS veya uçuş kontrolcüsü gerektirmeden doğrudan çalışan etkile�
 
 ## Deneysel Benchmark Sonuçları
 
-Aynı 60 saniyelik (25 Hz · 1.500 adım) kontrollü test ortamında üç farklı senaryo (`benchmark_simulation.py`) karşılaştırılmıştır.
+Aynı 60 saniyelik (25 Hz · 1.500 adım) test koşulunda üç farklı senaryoyu `benchmark_simulation.py` ile ölçüp karşılaştırdım:
 
-| Senaryo | Rakip Davranışı | Güdüm Algoritması | Kesintisiz Kilit | Kilit Oranı | Kilit Kopması | 3B Açısal Hata (RMSE) |
-|---|---|---|---:|---:|---:|---:|
-| **Senaryo A** | Düz Devriye (Patrol) | Klasik Pure Pursuit PID | 38.4 sn | %64.0 | 0 | 7.28° |
-| **Senaryo B** | Kaçan Av (Evader AI) | Klasik Pure Pursuit PID | 14.6 sn | %24.4 | 7 | 16.11° |
-| **Senaryo C (Önerilen)** | **Kaçan Av (Evader AI)** | **EKF + Augmented PN (N=3.2) + Log PID** | **41.8 sn** | **%69.7** | **0** | **10.69°** |
+| Senaryo | Rakip Davranışı | Güdüm Algoritması | İlk 4 sn Kilit | Kesintisiz Kilit | Toplam Süre Oranı | Yaklaşma Sonrası Tutma | Kilit Kopması | 3B Açısal Hata (RMSE) |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| **Senaryo A** | Düz Devriye (Patrol) | Klasik Pure Pursuit PID | 21.64 sn | 38.4 sn | %64.0 | %100 | 0 | 7.28° |
+| **Senaryo B** | Kaçan Av (Evader AI) | Klasik Pure Pursuit PID | 17.80 sn | 14.6 sn | %24.4 | %34.6 | 7 | 16.11° |
+| **Senaryo C (Önerilen)** | **Kaçan Av (Evader AI)** | **EKF + Augmented PN (N=3.2) + Log PID** | **18.20 sn** | **41.8 sn** | **%69.7** | **%100** | **0** | **10.69°** |
+
+> [!NOTE]
+> **Neden toplam süre oranı %100 değil de %69.7?**
+> Test, rakip İHA **80 metre öndeyken** başlıyor. İlk **~14.2 saniye** aradaki mesafeyi kapatıp hedefi kamerada `%5` boyut sınırına getirmekle geçiyor; sonraki **4.0 saniye** ilk kilit sayacının dolma süresi (`14.2 + 4.0 = 18.20 sn`). Yani ilk 18.2 saniye fiziksel yaklaşma ve dolum fazı. Kilit oturduktan sonra kalan **41.8 saniyenin tamamında (%100'ünde)** tek bir kopma bile olmadan hedef tutuluyor. Aynı kaçışa karşı klasik takip (Senaryo B) ise 7 kez kilidi düşürüp %24.4'te kalıyor.
 
 <table width="100%">
   <tr>
@@ -254,11 +258,11 @@ Aynı 60 saniyelik (25 Hz · 1.500 adım) kontrollü test ortamında üç farkl�
 
 <a id="kurulum"></a>
 
-## Hızlı Kurulum ve Çalıştırma
+## Kurulum ve Çalıştırma
 
 ### 1. Ortam Kurulumu
 
-Python 3.10+ (3.11 ile doğrulandı) gereklidir.
+Python 3.10+ (3.11 ile test ettim) gerekiyor.
 
 ```powershell
 # Windows (PowerShell)
@@ -279,7 +283,7 @@ pip install -r requirements.txt
 ### 2. Canlı 3B Simülasyon & Benchmark
 
 ```bash
-# Etkileşimli 3B takip simülasyonu (Windows'ta Canli_Simulasyonu_Baslat.bat ile de açılabilir)
+# Etkileşimli 3B takip simülasyonu (Windows'ta Canli_Simulasyonu_Baslat.bat ile tek tıkla açılabilir)
 python live_simulation.py
 
 # 60 saniyelik 3 senaryolu benchmark ve grafik üretimi
@@ -288,7 +292,7 @@ python benchmark_simulation.py
 
 ### 3. ROS / ArduPilot SITL Entegrasyonu
 
-Gazebo, ROS kamera topic'leri ve ArduPilot SITL araçları aktifken görev uygulaması doğrudan çalıştırılabilir:
+Gazebo, ROS kamera topic'leri ve ArduPilot SITL araçları çalışır durumdayken ana görev kodu doğrudan başlatılabilir:
 
 ```bash
 cd Savaşan_İHA_Görevi
@@ -296,17 +300,17 @@ python main.py --config config/default.yaml
 ```
 
 <details>
-<summary><strong>Proje Dizin Yapısı ve Konfigürasyon Özeti</strong></summary>
+<summary><strong>Proje Dizin Yapısı</strong></summary>
 
 ```text
 .
 ├── live_simulation.py                  # Etkileşimli 3B sentetik takip simülasyonu
-├── benchmark_simulation.py             # Senaryo A / B / C karşılaştırma motoru
+├── benchmark_simulation.py             # Senaryo A / B / C karşılaştırma scripti
 ├── Canli_Simulasyonu_Baslat.bat        # Windows tek tık simülasyon başlatıcı
 ├── requirements.txt                    # Python bağımlılıkları
 ├── docs/images/                        # Mimari, algılama, güdüm ve benchmark görselleri
 └── Savaşan_İHA_Görevi/
-    ├── main.py                         # ROS / ArduPilot SITL kapalı döngü görev uygulaması
+    ├── main.py                         # ROS / ArduPilot SITL kapalı döngü görev kodu
     ├── config/default.yaml             # Kamera, YOLO, EKF, kilit, PID/PN ve MAVLink ayarları
     ├── perception/                     # YOLOv11 dedektör, 6-durumlu EKF, kilit değerlendirici
     ├── control/                        # Augmented PN, görsel servo, logaritmik mesafe PID, MAVLink
@@ -319,8 +323,8 @@ python main.py --config config/default.yaml
 
 <br />
 
-> [!NOTE]
-> Bu depo bir araştırma ve prototip çalışmasıdır. Sentetik simülasyondaki performans gerçek uçuş donanımına doğrudan taşınmaz; saha uçuşundan önce kamera kalibrasyonu, ufuk düzeltme ve emniyet limitlerinin fiziksel platformda doğrulanması gerekir.
+> [!IMPORTANT]
+> Bu çalışma bir araştırma ve simülasyon prototipidir. Sentetik ortamdaki sonuçlar doğrudan gerçek saha uçuşuna aktarılmamalıdır; gerçek İHA üzerinde kullanmadan önce lens kalibrasyonu, kamera ufuk düzeltmesi ve uçuş emniyet limitleri ayrıca doğrulanmalıdır.
 
 <br />
 
